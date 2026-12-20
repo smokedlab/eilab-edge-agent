@@ -1,0 +1,28 @@
+name: EdgeAgent
+
+options:
+  deploymentTarget:
+    iOS: "17.0"
+
+targets:
+  EdgeAgent:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.embeddedintelligencelab.edgeagent
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.1.0"
+        TARGETED_DEVICE_FAMILY: "1"
+
+schemes:
+  EdgeAgent:
+    build:
+      targets:
+        EdgeAgent: all
