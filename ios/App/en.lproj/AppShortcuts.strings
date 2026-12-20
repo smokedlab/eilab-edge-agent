@@ -1,3 +1,4 @@
 "Ask ${applicationName}" = "Ask ${applicationName}";
 "Talk to ${applicationName}" = "Talk to ${applicationName}";
 "Test ${applicationName}" = "Test ${applicationName}";
+"Echo ${applicationName}" = "Echo ${applicationName}";

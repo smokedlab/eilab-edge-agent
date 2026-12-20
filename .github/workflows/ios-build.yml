@@ -17,6 +17,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Test command policy and local diagnostics
+        working-directory: ios
+        run: |
+          xcrun swiftc -target "$(uname -m)-apple-macosx14.0" \
+            App/CommandSession.swift App/DiagnosticLog.swift App/ToolRegistry.swift App/SecurityPolicy.swift \
+            Tests/RegistryChecks.swift -o "$RUNNER_TEMP/edge-checks"
+          "$RUNNER_TEMP/edge-checks"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

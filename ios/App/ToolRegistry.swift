@@ -26,7 +26,11 @@ enum Language {
 
 struct AgentError: LocalizedError {
     let errorDescription: String?
-    init(_ message: String) { errorDescription = message }
+    let reason: DiagnosticCode?
+    init(_ message: String, reason: DiagnosticCode? = nil) {
+        errorDescription = message
+        self.reason = reason
+    }
 }
 
 enum CalendarRange: String, CaseIterable {
@@ -47,6 +51,16 @@ enum CalendarRange: String, CaseIterable {
 enum AgentAction: Equatable {
     case answerQuestion, getCurrentTime, getCalendarEvents(CalendarRange), getReminders
     case createReminder(String)
+
+    var toolName: String {
+        switch self {
+        case .answerQuestion: return "answer_question"
+        case .getCurrentTime: return "get_current_time"
+        case .getCalendarEvents: return "get_calendar_events"
+        case .getReminders: return "get_reminders"
+        case .createReminder: return "create_reminder"
+        }
+    }
 }
 
 struct ToolRegistry {
@@ -86,13 +100,11 @@ struct ToolRegistry {
     }
 
     static func proposal(for action: AgentAction) throws -> String {
-        let fields: [String: String]
+        var fields = ["tool": action.toolName]
         switch action {
-        case .getCurrentTime: fields = ["tool": "get_current_time"]
-        case .getReminders: fields = ["tool": "get_reminders"]
-        case .getCalendarEvents(let range): fields = ["tool": "get_calendar_events", "range": range.rawValue]
-        case .createReminder(let title): fields = ["tool": "create_reminder", "title": title]
-        case .answerQuestion: fields = ["tool": "answer_question"]
+        case .getCalendarEvents(let range): fields["range"] = range.rawValue
+        case .createReminder(let title): fields["title"] = title
+        default: break
         }
         return String(decoding: try JSONEncoder().encode(fields), as: UTF8.self)
     }

@@ -1,9 +1,11 @@
 import Foundation
 
 enum SecurityPolicy {
-    static var invalid: AgentError {
+    static var invalid: AgentError { rejection(nil) }
+
+    private static func rejection(_ reason: DiagnosticCode?) -> AgentError {
         AgentError(Language.preferred.say("Unsupported or ambiguous command. Please rephrase.",
-                                          "Unklarer oder nicht unterstützter Befehl. Bitte anders formulieren."))
+                                          "Unklarer oder nicht unterstützter Befehl. Bitte anders formulieren."), reason: reason)
     }
 
     static func validateTitle(_ title: String) throws {
@@ -22,16 +24,31 @@ enum SecurityPolicy {
               !title.matches("\\b(" + reserved + ")\\b")
         else {
             throw AgentError(Language.preferred.say("Only a simple reminder title without a date or time is supported.",
-                                                    "Nur einfache Erinnerungen ohne Datum oder Uhrzeit sind möglich."))
+                                                    "Nur einfache Erinnerungen ohne Datum oder Uhrzeit sind möglich."), reason: .invalidTitle)
         }
     }
 
     // Independent authority for sensitive operations. Require one complete supported utterance.
     static func intent(_ input: String) throws -> (AgentAction, Language) {
-        guard input.utf8.count <= 2048, !input.matches(#"[\p{C}\p{Zl}\p{Zp}{}<>;]"#) else { throw invalid }
-        let text = input.trimmingCharacters(in: .whitespaces)
-        let key = text.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "?.! "))
-        guard !key.isEmpty else { throw invalid }
+        try route(normalize(input))
+    }
+
+    static func normalize(_ input: String) throws -> String {
+        // Check the original bytes before folding Unicode space separators or composing accents.
+        guard input.utf8.count <= 2048 else { throw rejection(.tooLong) }
+        guard !input.matches(#"[\p{C}\p{Zl}\p{Zp}{}<>;]"#) else { throw rejection(.forbidden) }
+        let text = input.precomposedStringWithCanonicalMapping
+            .replacingOccurrences(of: #"\p{Zs}+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        guard !text.trimmingCharacters(in: CharacterSet(charactersIn: "?.! ？！。…")).isEmpty else {
+            throw rejection(.empty)
+        }
+        return text
+    }
+
+    static func route(_ text: String) throws -> (AgentAction, Language) {
+        // Punctuation folding is confined to lookup. Never strip a title or a scheduling clause.
+        let key = text.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "?.! ？！。…"))
         if key.matches(#"^(time|current time|what time is it( now)?|what['’]s the time|what is the time)$"#) {
             return (.getCurrentTime, .english)
         }
@@ -84,7 +101,10 @@ enum SecurityPolicy {
     }
 
     static func authorize(_ json: String, command: String) throws -> AgentAction {
-        let action = try ToolRegistry.decode(json)
+        try authorize(ToolRegistry.decode(json), command: command)
+    }
+
+    static func authorize(_ action: AgentAction, command: String) throws -> AgentAction {
         guard action == (try intent(command)).0 else { throw invalid }
         return action
     }
@@ -92,14 +112,14 @@ enum SecurityPolicy {
     static func requireAccess(_ allowed: Bool, language: Language) throws {
         guard allowed else {
             throw AgentError(language.say("Allow access in Edge Agent or Settings first.",
-                                          "Erlaube zuerst den Zugriff in Edge Agent oder den Einstellungen."))
+                                          "Erlaube zuerst den Zugriff in Edge Agent oder den Einstellungen."), reason: .accessDenied)
         }
     }
 
     static func requireWrite(confirmed: Bool, duplicate: Bool, language: Language) throws {
         guard confirmed else { throw AgentError(language.say("Cancelled.", "Abgebrochen.")) }
         guard !duplicate else {
-            throw AgentError(language.say("That reminder is already pending.", "Diese Erinnerung ist bereits offen."))
+            throw AgentError(language.say("That reminder is already pending.", "Diese Erinnerung ist bereits offen."), reason: .duplicate)
         }
     }
 }

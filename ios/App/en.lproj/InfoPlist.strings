@@ -1,2 +1,3 @@
 "NSCalendarsFullAccessUsageDescription" = "Edge Agent reads appointments you ask about. It never changes events.";
 "NSRemindersFullAccessUsageDescription" = "Edge Agent reads pending reminders and saves reminders you confirm.";
+"NSFaceIDUsageDescription" = "Authenticate to run commands in Edge Agent.";

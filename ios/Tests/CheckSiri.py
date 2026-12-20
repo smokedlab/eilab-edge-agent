@@ -36,7 +36,9 @@ def check_locales(root):
         require(table.get("Test " + token) == test + " " + token, f"{directory}: missing test phrase")
         local = strings(directory / "Localizable.strings")
         for key in ["Test Edge Agent", "Run Edge Agent", "Edge Agent is responding.",
-                    "Command", "What can I do for you?"]:
+                    "Command", "What can I do for you?", "Echo Edge Agent", "Synthetic input",
+                    "Diagnostic Console", "Copy Logs", "Clear Logs", "Run Agent",
+                    "Type or dictate a command", "Save Reminder", "Response", "Selected tool", "Execution time"]:
             require(local.get(key), f"{directory}: missing {key}")
         print(locale, sorted(table.values()))
 
@@ -51,9 +53,9 @@ if len(sys.argv) > 1:
     try:
         payload = json.loads(data)
     except (UnicodeDecodeError, json.JSONDecodeError):
-        print("::warning::Opaque metadata format. Verify both actions in Shortcuts.")
+        print("::warning::Opaque metadata format. Verify all three actions in Shortcuts.")
     else:
         identifiers = set(re.findall(r"\b\w+Intent\b", json.dumps(payload)))
-        for name in ("AgentIntent", "TestEdgeAgentIntent"):
+        for name in ("AgentIntent", "TestEdgeAgentIntent", "EchoEdgeAgentIntent"):
             require(name in identifiers, f"{name} missing from extracted metadata")
     check_locales(app)

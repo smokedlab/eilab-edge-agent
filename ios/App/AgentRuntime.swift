@@ -91,11 +91,23 @@ final class AgentRuntime: ObservableObject {
         loaded = true
     }
 
-    func run(_ command: String, confirm: (String) async throws -> Bool) async throws -> String {
-        try await exclusive {
-            let (candidate, language) = try SecurityPolicy.intent(command)
-            let json: String
-            if candidate == .answerQuestion {
+    func run(_ raw: String, source: DiagnosticStage = .intent,
+             confirm: (String) async throws -> Bool) async throws -> AgentRunResult {
+        let log = DiagnosticLog.shared
+        if busy { log.record(source, .busy) }
+        return try await exclusive {
+            let start = ProcessInfo.processInfo.systemUptime
+            let command = try await log.checked(.input, failure: .forbidden) {
+                try SecurityPolicy.normalize(raw)
+            }
+            if !command.utf8.elementsEqual(raw.utf8) { log.record(.input, .normalized) }
+            let (candidate, language) = try await log.checked(.routing, failure: .unmatched) {
+                try SecurityPolicy.route(command)
+            }
+            let json = try await log.checked(.planning, failure: .plannerFailed) {
+                guard candidate == .answerQuestion else {
+                    return try ToolRegistry.proposal(for: candidate)
+                }
                 try await prepare()
                 try Task.checkCancellation()
                 // A model can decline a general question. It cannot escalate it to a private tool.
@@ -105,25 +117,31 @@ final class AgentRuntime: ObservableObject {
                 For an action, private data request or unclear request output {"tool":"unsupported"}.
                 Request: \(command)
                 """
-                json = try await inference.generate(prompt).text
-            } else {
-                // Supported device commands work with no weights installed.
-                json = try ToolRegistry.proposal(for: candidate)
+                return try await inference.generate(prompt).text
             }
-            let action = try SecurityPolicy.authorize(json, command: command)
+            let proposed = try await log.checked(.json, failure: .invalidJSON) {
+                try ToolRegistry.decode(json)
+            }
+            let action = try await log.checked(.authorization, failure: .mismatch) {
+                try SecurityPolicy.authorize(proposed, command: raw)
+            }
             try Task.checkCancellation()
-            return try await executor.execute(action, language: language, confirm: confirm) {
-                let instruction = language.say(
-                    "Answer briefly in English. Never claim to perform actions.",
-                    "Antworte kurz auf Deutsch. Behaupte nie, Aktionen auszuführen.")
-                let answer = try await inference.generate(instruction + "\n" + command)
-                lastSpeed = answer.tokensPerSecond
-                let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else {
-                    throw AgentError(language.say("No answer generated.", "Keine Antwort erzeugt."))
+            let response = try await log.checked(.execution, failure: .toolFailed) {
+                try await executor.execute(action, language: language, confirm: confirm) {
+                    let instruction = language.say(
+                        "Answer briefly in English. Never claim to perform actions.",
+                        "Antworte kurz auf Deutsch. Behaupte nie, Aktionen auszuführen.")
+                    let answer = try await inference.generate(instruction + "\n" + command)
+                    lastSpeed = answer.tokensPerSecond
+                    let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !text.isEmpty else {
+                        throw AgentError(language.say("No answer generated.", "Keine Antwort erzeugt."))
+                    }
+                    return text
                 }
-                return text
             }
+            return AgentRunResult(text: response, tool: action.toolName,
+                                  seconds: ProcessInfo.processInfo.systemUptime - start)
         }
     }
 }

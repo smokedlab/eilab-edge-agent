@@ -12,6 +12,7 @@ struct EdgeAgentApp: App {
 struct ContentView: View {
     @ObservedObject private var agent = AgentRuntime.shared
     @Environment(\.scenePhase) private var phase
+    @State private var commandSession = CommandSession(log: .shared)
     @State private var choosing = false
     @State private var calendarAllowed = false
     @State private var authorized = false
@@ -19,6 +20,7 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             Form {
+                CommandPanel(agent: agent, session: commandSession)
                 Section("Siri") {
                     Text("Say “Hey Siri, ask Edge Agent”, then give a command.")
                     Text("Try “What time is it?” or “Remind me to buy milk”.")
@@ -37,6 +39,7 @@ struct ContentView: View {
                     }
                     Text("Edge Agent only reads appointments.").font(.footnote)
                 }
+                .disabled(agent.busy)
                 Section("Reminders") {
                     if authorized {
                         Label("Access granted", systemImage: "checkmark.circle")
@@ -51,6 +54,7 @@ struct ContentView: View {
                     Text("Saves only after confirmation, without a date or alert.")
                         .font(.footnote)
                 }
+                .disabled(agent.busy)
                 Section("Local questions") {
                     if let file = agent.file {
                         Text(verbatim: file.lastPathComponent)
@@ -71,7 +75,9 @@ struct ContentView: View {
                     Text("Questions load the model automatically. GPU use is unverified.")
                         .font(.footnote)
                 }
+                .disabled(agent.busy)
                 Section("Diagnostics") {
+                    NavigationLink("Diagnostic Console") { DiagnosticConsole() }
                     if agent.busy { ProgressView() }
                     if let failure = agent.failure { Text(verbatim: failure).foregroundStyle(.red) }
                     if let speed = agent.lastSpeed {
@@ -80,10 +86,13 @@ struct ContentView: View {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                 }
             }
-            .disabled(agent.busy)
             .navigationTitle("EILab Edge Agent")
             .task { await agent.refreshDiagnostics() }
-            .onChange(of: phase, initial: true) { _, _ in refreshAccess() }
+            .onChange(of: phase, initial: true) { _, state in
+                if state == .background { commandSession.clear() }
+                refreshAccess()
+            }
+            .onDisappear { commandSession.clear() }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [UTType(filenameExtension: "gguf") ?? .data]) { selection in
                 switch selection {
                 case .success(let url): Task { await agent.configure(.replace(url)) }
