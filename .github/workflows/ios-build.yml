@@ -20,6 +20,28 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Download llama.cpp XCFramework
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/llama"
+
+          gh release download b13504 \
+            --repo ggml-org/llama.cpp \
+            --pattern '*xcframework.zip' \
+            --dir "$RUNNER_TEMP/llama"
+
+          unzip -q "$RUNNER_TEMP/llama/"*.zip \
+            -d "$RUNNER_TEMP/llama/extracted"
+
+          FRAMEWORK=$(find "$RUNNER_TEMP/llama/extracted" \
+            -type d -name llama.xcframework -print -quit)
+
+          test -n "$FRAMEWORK"
+
+          mkdir -p ios/Frameworks
+          ditto "$FRAMEWORK" ios/Frameworks/llama.xcframework
+
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate
