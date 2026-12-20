@@ -9,7 +9,9 @@ targets:
     type: application
     platform: iOS
     sources:
-      - App
+      - path: App
+        excludes:
+          - "**/*.[gG][gG][uU][fF]"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.embeddedintelligencelab.edgeagent
@@ -17,8 +19,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        CURRENT_PROJECT_VERSION: "2"
-        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "0.3.0"
         TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - framework: Frameworks/llama.xcframework
