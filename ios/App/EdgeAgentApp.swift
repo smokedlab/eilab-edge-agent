@@ -1,141 +1,100 @@
 import SwiftUI
+import EventKit
 import UniformTypeIdentifiers
 
 @main
 struct EdgeAgentApp: App {
-    @StateObject private var session = AgentSession()
-
     var body: some Scene {
-        WindowGroup {
-            ContentView(session: session)
-        }
-    }
-}
-
-@MainActor
-final class AgentSession: ObservableObject {
-    @Published private(set) var file: URL?
-    @Published private(set) var loaded = false
-    @Published private(set) var activity: String?
-    @Published private(set) var result: Generation?
-    @Published var mode = ExecutionMode.cpu
-    @Published var prompt = ""
-    @Published var failure: String?
-
-    private let runtime = LlamaRuntime()
-
-    init() {
-        perform("Checking local model") {
-            self.file = try await Task.detached { try ModelStore.current() }.value
-        }
-    }
-
-    private func perform(_ label: String, operation: @escaping @MainActor () async throws -> Void) {
-        guard activity == nil else { return }
-        activity = label
-        failure = nil
-        result = nil
-        Task {
-            defer { activity = nil }
-            do { try await operation() }
-            catch { failure = "\(label) failed. \(error.localizedDescription)" }
-        }
-    }
-
-    func importModel(_ source: URL) {
-        perform("Importing GGUF") {
-            let copy = try await Task.detached(priority: .userInitiated) {
-                try ModelStore.importModel(from: source)
-            }.value
-            self.file = copy
-        }
-    }
-
-    func toggleLoad() {
-        guard let file else { return }
-        perform(loaded ? "Unloading model" : "Loading model") {
-            if self.loaded {
-                await self.runtime.unload()
-                self.loaded = false
-            } else {
-                try await self.runtime.load(file, mode: self.mode)
-                self.loaded = true
-            }
-        }
-    }
-
-    func generate() {
-        perform("Generating") {
-            self.result = try await self.runtime.generate(self.prompt)
-        }
+        WindowGroup { ContentView() }
     }
 }
 
 struct ContentView: View {
-    @ObservedObject var session: AgentSession
-    @State private var choosingFile = false
+    @ObservedObject private var agent = AgentRuntime.shared
+    @Environment(\.scenePhase) private var phase
+    @State private var choosing = false
+    @State private var calendarAllowed = false
+    @State private var authorized = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Text(session.file?.lastPathComponent ?? "No model imported")
-                    Button("Import GGUF") { choosingFile = true }
-                        .disabled(session.loaded)
-                    Picker("Mode", selection: $session.mode) {
-                        ForEach(ExecutionMode.allCases, id: \.self) { mode in
-                            Text(mode.rawValue).tag(mode)
+                Section("Siri") {
+                    Text("Say “Hey Siri, ask Edge Agent”, then give a command.")
+                    Text("Try “What time is it?” or “Remind me to buy milk”.")
+                        .foregroundStyle(.secondary)
+                }
+                Section("Calendar") {
+                    if calendarAllowed {
+                        Label("Access granted", systemImage: "checkmark.circle")
+                    } else {
+                        Button("Allow Calendar access") {
+                            Task {
+                                await agent.configure(.calendar)
+                                refreshAccess()
+                            }
                         }
                     }
-                    .disabled(session.loaded)
-                    LabeledContent("Status", value: session.loaded ? "Loaded" : "Not loaded")
-                    Button(session.loaded ? "Unload model" : "Load model") { session.toggleLoad() }
-                        .disabled(session.file == nil)
-                } header: {
-                    Text("Qwen2.5-0.5B-Instruct")
-                } footer: {
-                    Text("Unload to change models or modes. GPU offload is requested when selected. Actual GPU use is unverified.")
+                    Text("Edge Agent only reads appointments.").font(.footnote)
                 }
-
-                if let activity = session.activity {
-                    HStack {
-                        ProgressView()
-                        Text(activity)
+                Section("Reminders") {
+                    if authorized {
+                        Label("Access granted", systemImage: "checkmark.circle")
+                    } else {
+                        Button("Allow Reminders access") {
+                            Task {
+                                await agent.configure(.reminders)
+                                refreshAccess()
+                            }
+                        }
                     }
+                    Text("Saves only after confirmation, without a date or alert.")
+                        .font(.footnote)
                 }
-                if let failure = session.failure {
-                    Text(failure).foregroundStyle(.red)
-                }
-
-                Section("Prompt") {
-                    TextField("Ask a question", text: $session.prompt, axis: .vertical)
-                        .lineLimit(3...8)
-                    Button("Generate") { session.generate() }
-                        .disabled(!session.loaded || session.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-
-                if let result = session.result {
-                    Section("Response") {
-                        Text(verbatim: result.text.isEmpty ? "No text generated." : result.text)
-                            .textSelection(.enabled)
-                        LabeledContent("Inference time", value: String(format: "%.2f s", result.seconds))
-                        LabeledContent("Generated tokens", value: String(result.tokens))
-                        LabeledContent("Tokens per second", value: String(format: "%.2f", result.tokensPerSecond))
+                Section("Local questions") {
+                    if let file = agent.file {
+                        Text(verbatim: file.lastPathComponent)
+                    } else {
+                        Text("Import Qwen2.5-0.5B-Instruct to answer questions.")
                     }
+                    Button("Import GGUF") { choosing = true }
+                    Picker("Mode", selection: $agent.mode) {
+                        Text("CPU only").tag(ExecutionMode.cpu)
+                        Text("Request GPU offload").tag(ExecutionMode.gpu)
+                    }.disabled(agent.loaded)
+                    if agent.loaded {
+                        Button("Unload model") { Task { await agent.configure(.unload) } }
+                    } else {
+                        Button("Load model") { Task { await agent.configure(.load) } }
+                            .disabled(agent.file == nil)
+                    }
+                    Text("Questions load the model automatically. GPU use is unverified.")
+                        .font(.footnote)
                 }
-                Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0")")
-                    .foregroundStyle(.secondary)
+                Section("Diagnostics") {
+                    if agent.busy { ProgressView() }
+                    if let failure = agent.failure { Text(verbatim: failure).foregroundStyle(.red) }
+                    if let speed = agent.lastSpeed {
+                        LabeledContent("Tokens per second", value: String(format: "%.2f", speed))
+                    }
+                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
+                }
             }
-            .disabled(session.activity != nil)
-            .scrollDismissesKeyboard(.interactively)
+            .disabled(agent.busy)
             .navigationTitle("EILab Edge Agent")
-            .fileImporter(isPresented: $choosingFile,
-                          allowedContentTypes: [UTType(filenameExtension: "gguf") ?? .data]) { selection in
+            .task { if !agent.busy { await agent.configure(.refresh) } }
+            .onChange(of: phase, initial: true) { _, _ in refreshAccess() }
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [UTType(filenameExtension: "gguf") ?? .data]) { selection in
                 switch selection {
-                case .success(let url): session.importModel(url)
-                case .failure(let error): session.failure = error.localizedDescription
+                case .success(let url): Task { await agent.configure(.replace(url)) }
+                case .failure(let error): agent.failure = error.localizedDescription
                 }
             }
         }
+    }
+
+    private func refreshAccess() {
+        calendarAllowed = EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        authorized = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
     }
 }

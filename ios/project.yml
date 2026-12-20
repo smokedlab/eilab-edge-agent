@@ -17,10 +17,13 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: org.embeddedintelligencelab.edgeagent
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Edge Agent
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Edge Agent reads appointments you ask about. It never changes events."
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Edge Agent reads pending reminders and saves reminders you confirm."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        CURRENT_PROJECT_VERSION: "3"
-        MARKETING_VERSION: "0.3.0"
+        CURRENT_PROJECT_VERSION: "4"
+        MARKETING_VERSION: "0.4.0"
         TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - framework: Frameworks/llama.xcframework
