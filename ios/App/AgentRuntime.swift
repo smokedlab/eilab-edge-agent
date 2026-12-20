@@ -37,15 +37,29 @@ final class AgentRuntime: ObservableObject {
         }
     }
 
+    // A view appearing during Siri launch must not reserve the execution slot.
+    // Discard the snapshot if a command or model replacement took precedence.
+    func refreshDiagnostics() async {
+        guard file == nil, !busy else { return }
+        do {
+            let snapshot = try await Task.detached { try ModelStore.current() }.value
+            guard file == nil, !busy else { return }
+            file = snapshot
+        } catch {
+            guard file == nil, !busy, failure == nil else { return }
+            failure = Language.preferred.say("Could not locate the saved model.",
+                                             "Das gespeicherte Modell wurde nicht gefunden.")
+        }
+    }
+
     enum Setting {
-        case refresh, load, unload, calendar, reminders, replace(URL)
+        case load, unload, calendar, reminders, replace(URL)
     }
 
     func configure(_ setting: Setting) async {
         do {
             try await exclusive {
                 switch setting {
-                case .refresh: try await restore()
                 case .load: try await prepare()
                 case .unload:
                     await inference.unload()

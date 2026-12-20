@@ -21,3 +21,9 @@
 "Calendar" = "Calendar";
 "Allow Calendar access" = "Allow Calendar access";
 "Edge Agent only reads appointments." = "Edge Agent only reads appointments.";
+"Test Edge Agent" = "Test Edge Agent";
+"Edge Agent is responding." = "Edge Agent is responding.";
+"Run Edge Agent with ${command}" = "Run Edge Agent with ${command}";
+"No command received. Please say a command." = "No command received. Please say a command.";
+"Siri could not confirm the action. Nothing was saved." = "Siri could not confirm the action. Nothing was saved.";
+"Edge Agent could not finish the command. Check the app diagnostics." = "Edge Agent could not finish the command. Check the app diagnostics.";

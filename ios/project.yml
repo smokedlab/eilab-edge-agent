@@ -22,8 +22,8 @@ targets:
         INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Edge Agent reads pending reminders and saves reminders you confirm."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        CURRENT_PROJECT_VERSION: "4"
-        MARKETING_VERSION: "0.4.0"
+        CURRENT_PROJECT_VERSION: "5"
+        MARKETING_VERSION: "0.4.1"
         TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - framework: Frameworks/llama.xcframework

@@ -41,7 +41,7 @@ jobs:
 
           mkdir -p ios/Frameworks
           ditto "$FRAMEWORK" ios/Frameworks/llama.xcframework
-
+      
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate
@@ -49,6 +49,7 @@ jobs:
       - name: Build unsigned application
         working-directory: ios
         run: |
+          set -o pipefail
           xcodebuild \
             -project EdgeAgent.xcodeproj \
             -scheme EdgeAgent \
@@ -57,7 +58,13 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            build
+            build | tee "$RUNNER_TEMP/edge-xcodebuild.log"
+
+      - name: Verify App Intents extraction and Siri localizations
+        working-directory: ios
+        run: |
+          grep -E 'ExtractAppIntentsMetadata|appintentsmetadataprocessor' "$RUNNER_TEMP/edge-xcodebuild.log"
+          python3 Tests/CheckSiri.py build/Build/Products/Release-iphoneos/EdgeAgent.app
 
       - name: Package IPA
         working-directory: ios

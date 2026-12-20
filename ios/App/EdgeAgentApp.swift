@@ -82,7 +82,7 @@ struct ContentView: View {
             }
             .disabled(agent.busy)
             .navigationTitle("EILab Edge Agent")
-            .task { if !agent.busy { await agent.configure(.refresh) } }
+            .task { await agent.refreshDiagnostics() }
             .onChange(of: phase, initial: true) { _, _ in refreshAccess() }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [UTType(filenameExtension: "gguf") ?? .data]) { selection in
                 switch selection {
